@@ -391,6 +391,9 @@ func reconcileDataSource(dsInfo dataSourceInfo, request *common.Request) (common
 				// We need to restore this label in case it was removed.
 				// If it is removed, then CDI stops watching the DataSource.
 				foundRes.GetLabels()[dataImportCronLabel] = dsInfo.dataImportCronName
+				// Remove the cleanup label, so CDI does not delete the DataSource
+				// when it starts watching it again.
+				delete(foundRes.GetLabels(), dataImportCronCleanupLabel)
 				return
 			}
 
