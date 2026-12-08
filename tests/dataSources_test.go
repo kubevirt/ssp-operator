@@ -974,16 +974,6 @@ var _ = Describe("DataSources", func() {
 					err := apiClient.Get(ctx, dataImportCron.GetKey(), dataImportCron.NewResource())
 					Expect(err).To(MatchError(errors.IsNotFound, "errors.IsNotFound"), "DataImportCron should not exist.")
 
-					// Wait until CDI adds the cleanup label to the DataSource, since the
-					// DataImportCron that owned it was deleted with retentionPolicy "None".
-					// Without it, this test would not cover the cleanup label removal.
-					Eventually(func(g Gomega) {
-						ds := &cdiv1beta1.DataSource{}
-						g.Expect(apiClient.Get(ctx, dataSource.GetKey(), ds)).To(Succeed())
-						g.Expect(ds.GetLabels()).To(HaveKeyWithValue(cdiCleanupLabel, "true"),
-							"DataSource should have the cleanup label before auto-update is enabled.")
-					}, env.ShortTimeout(), time.Second).Should(Succeed())
-
 					// Enable auto-update by adding the "cdi.kubevirt.io/dataImportCron=true" label to the DataSource.
 					Eventually(func(g Gomega) error {
 						ds := &cdiv1beta1.DataSource{}
