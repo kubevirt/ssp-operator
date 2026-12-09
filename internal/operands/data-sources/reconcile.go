@@ -262,6 +262,7 @@ func (d *dataSources) getDataSourcesAndCrons(request *common.Request) (dataSourc
 }
 
 const dataImportCronLabel = "cdi.kubevirt.io/dataImportCron"
+const dataImportCronCleanupLabel = "cdi.kubevirt.io/dataImportCron.cleanup"
 
 func dataSourceAutoUpdateEnabled(dataSource *cdiv1beta1.DataSource, cronByDataSource map[client.ObjectKey]*ssp.DataImportCronTemplate, request *common.Request) (bool, error) {
 	objectKey := client.ObjectKeyFromObject(dataSource)
@@ -390,12 +391,16 @@ func reconcileDataSource(dsInfo dataSourceInfo, request *common.Request) (common
 				// We need to restore this label in case it was removed.
 				// If it is removed, then CDI stops watching the DataSource.
 				foundRes.GetLabels()[dataImportCronLabel] = dsInfo.dataImportCronName
+				// Remove the cleanup label, so CDI does not delete the DataSource
+				// when it starts watching it again.
+				delete(foundRes.GetLabels(), dataImportCronCleanupLabel)
 				return
 			}
 
 			// Only set app labels if DIC does not exist
 			common.AddAppLabels(request.Instance, operandName, operandComponent, foundRes)
 			delete(foundRes.GetLabels(), dataImportCronLabel)
+			delete(foundRes.GetLabels(), dataImportCronCleanupLabel)
 
 			foundRes.(*cdiv1beta1.DataSource).Spec = newRes.(*cdiv1beta1.DataSource).Spec
 		}).
