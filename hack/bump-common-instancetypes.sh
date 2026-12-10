@@ -23,7 +23,7 @@ _cluster_instancetypes_path="data/common-instancetypes-bundle/common-clusterinst
 _cluster_preferences_path="data/common-instancetypes-bundle/common-clusterpreferences-bundle.yaml"
 
 function latest_version() {
-    curl --fail -s https://api.github.com/repos/kubevirt/common-instancetypes/releases?per_page=100 |
+    curl --fail -s --proto '=https' https://api.github.com/repos/kubevirt/common-instancetypes/releases?per_page=100 |
         jq -r '.[] | select(.target_commitish == '\""${target_branch}"\"') | .tag_name' | head -n1
 }
 
@@ -31,7 +31,7 @@ function checksum() {
     local version="$1"
     local file="$2"
 
-    curl -L "${_common_instancetypes_base_url}/${version}/CHECKSUMS.sha256" |
+    curl -L --proto '=https' --proto-redir '=https' "${_common_instancetypes_base_url}/${version}/CHECKSUMS.sha256" |
         grep "${file}" | cut -d " " -f 1
 }
 
@@ -40,11 +40,11 @@ instancetypes_checksum=$(checksum "${version}" "common-clusterinstancetypes-bund
 preferences_checksum=$(checksum "${version}" "common-clusterpreferences-bundle-${version}.yaml")
 
 curl \
-    -L "${_common_instancetypes_base_url}/${version}/common-clusterinstancetypes-bundle-${version}.yaml" \
+    -L --proto '=https' --proto-redir '=https' "${_common_instancetypes_base_url}/${version}/common-clusterinstancetypes-bundle-${version}.yaml" \
     -o "${_cluster_instancetypes_path}"
 echo "${instancetypes_checksum} ${_cluster_instancetypes_path}" | sha256sum --check --strict
 
 curl \
-    -L "${_common_instancetypes_base_url}/${version}/common-clusterpreferences-bundle-${version}.yaml" \
+    -L --proto '=https' --proto-redir '=https' "${_common_instancetypes_base_url}/${version}/common-clusterpreferences-bundle-${version}.yaml" \
     -o "${_cluster_preferences_path}"
 echo "${preferences_checksum} ${_cluster_preferences_path}" | sha256sum --check --strict
