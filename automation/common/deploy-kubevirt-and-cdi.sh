@@ -16,7 +16,7 @@ EOF
 #
 # Tekton has changed image repository URL, but did not update old release files, so we need to modify the downloaded file
 TEKTON_URL="https://github.com/tektoncd/operator/releases/download/${TEKTON_VERSION}/openshift-release.yaml"
-curl --silent --show-error --location "${TEKTON_URL}" \
+curl --silent --show-error --location --proto '=https' --proto-redir '=https' "${TEKTON_URL}" \
   | sed 's|gcr.io/tekton-releases|ghcr.io/tektoncd|g' \
   | oc apply -f -
 
