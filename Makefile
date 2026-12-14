@@ -203,7 +203,8 @@ generate: controller-gen
 container-build: unittest bundle
 	podman manifest rm ${IMG} || true
 	podman build --build-arg TARGET_ARCH=amd64 --build-arg VALIDATOR_IMG=${VALIDATOR_IMG} --manifest=${IMG} . && \
-    podman build --build-arg TARGET_ARCH=s390x --build-arg VALIDATOR_IMG=${VALIDATOR_IMG} --manifest=${IMG} .
+	podman build --build-arg TARGET_ARCH=s390x --build-arg VALIDATOR_IMG=${VALIDATOR_IMG} --manifest=${IMG} . && \
+	podman build --build-arg TARGET_ARCH=ppc64le --build-arg VALIDATOR_IMG=${VALIDATOR_IMG} --manifest=${IMG} .
 
 # Push the container image
 .PHONY: container-push
@@ -218,7 +219,8 @@ build-template-validator:
 build-template-validator-container:
 	podman manifest rm ${VALIDATOR_IMG} || true && \
 	podman build --build-arg TARGET_ARCH=amd64 --manifest=${VALIDATOR_IMG} . -f validator.Dockerfile && \
-	podman build --build-arg TARGET_ARCH=s390x --manifest=${VALIDATOR_IMG} . -f validator.Dockerfile
+	podman build --build-arg TARGET_ARCH=s390x --manifest=${VALIDATOR_IMG} . -f validator.Dockerfile && \
+	podman build --build-arg TARGET_ARCH=ppc64le --manifest=${VALIDATOR_IMG} . -f validator.Dockerfile
 
 .PHONY: push-template-validator-container
 push-template-validator-container:

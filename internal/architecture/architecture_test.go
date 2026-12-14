@@ -13,6 +13,25 @@ import (
 	"kubevirt.io/ssp-operator/internal/architecture"
 )
 
+var _ = Describe("ToArch", func() {
+	DescribeTable("should convert valid architecture strings",
+		func(archStr string, expected architecture.Arch) {
+			arch, err := architecture.ToArch(archStr)
+			Expect(err).ToNot(HaveOccurred())
+			Expect(arch).To(Equal(expected))
+		},
+		Entry("amd64", "amd64", architecture.AMD64),
+		Entry("arm64", "arm64", architecture.ARM64),
+		Entry("s390x", "s390x", architecture.S390X),
+		Entry("ppc64le", "ppc64le", architecture.PPC64LE),
+	)
+
+	It("should fail for unknown architecture", func() {
+		_, err := architecture.ToArch("unknown")
+		Expect(err).To(MatchError("unknown architecture: unknown"))
+	})
+})
+
 var _ = Describe("GetSSPArchs", func() {
 	It("should return defaultArchitecture if .spec.cluster is nil", func() {
 		var defaultArchitecture = architecture.ToArchOrPanic(runtime.GOARCH)
@@ -73,12 +92,12 @@ var _ = Describe("GetSSPArchs", func() {
 			archs, err := architecture.GetSSPArchs(&ssp.SSPSpec{
 				EnableMultipleArchitectures: ptr.To(true),
 				Cluster: &ssp.Cluster{
-					WorkloadArchitectures:     []string{string(architecture.AMD64), string(architecture.ARM64)},
+					WorkloadArchitectures:     []string{string(architecture.AMD64), string(architecture.ARM64), string(architecture.PPC64LE)},
 					ControlPlaneArchitectures: []string{string(architecture.S390X)},
 				},
 			})
 			Expect(err).ToNot(HaveOccurred())
-			Expect(archs).To(ConsistOf(architecture.S390X, architecture.AMD64, architecture.ARM64))
+			Expect(archs).To(ConsistOf(architecture.S390X, architecture.AMD64, architecture.ARM64, architecture.PPC64LE))
 		})
 
 		It("should fail if workload architectures contain an unknown architecture", func() {
