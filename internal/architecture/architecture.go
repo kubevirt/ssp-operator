@@ -11,9 +11,10 @@ import (
 type Arch string
 
 const (
-	AMD64 Arch = "amd64"
-	ARM64 Arch = "arm64"
-	S390X Arch = "s390x"
+	AMD64   Arch = "amd64"
+	ARM64   Arch = "arm64"
+	S390X   Arch = "s390x"
+	PPC64LE Arch = "ppc64le"
 )
 
 func ToArch(arch string) (Arch, error) {
@@ -24,6 +25,8 @@ func ToArch(arch string) (Arch, error) {
 		return ARM64, nil
 	case string(S390X):
 		return S390X, nil
+	case string(PPC64LE):
+		return PPC64LE, nil
 	default:
 		return "", fmt.Errorf("unknown architecture: %s", arch)
 	}

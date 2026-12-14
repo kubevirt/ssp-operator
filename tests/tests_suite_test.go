@@ -663,9 +663,11 @@ func retrieveNodeArchitecture() string {
 	Expect(arch).To(BeElementOf([]string{
 		string(architecture.S390X),
 		string(architecture.AMD64),
+		string(architecture.PPC64LE),
 		arm,
 		string(architecture.ARM64),
-		aarch64}), "Unsupported architecture")
+		aarch64,
+		"ppc64le"}), "Unsupported architecture")
 
 	return arch
 }
@@ -676,6 +678,8 @@ func retrieveQemuMachineType(arch string) string {
 		return "q35"
 	case string(architecture.S390X):
 		return "s390-ccw-virtio"
+	case string(architecture.PPC64LE):
+		return "pseries"
 	default:
 		return "virt"
 	}
