@@ -3,6 +3,7 @@ package tests
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,25 @@ func createTestTemplate() testResource {
 			return reflect.DeepEqual(old.Parameters, new.Parameters)
 		},
 	}
+}
+
+// SSP keeps an old template if its architecture matches any deployed architecture.
+// The test runner and the first node can both differ from the operator.
+func deployedTemplateArch() architecture.Arch {
+	GinkgoHelper()
+
+	templates := getTemplates().Items
+	i := slices.IndexFunc(templates, func(t templatev1.Template) bool {
+		return t.DeletionTimestamp == nil &&
+			t.Labels[commonTemplates.TemplateTypeLabel] == commonTemplates.TemplateTypeLabelBaseValue &&
+			t.Labels[commonTemplates.TemplateVersionLabel] == commonTemplates.Version &&
+			t.Annotations[commonTemplates.TemplateDeprecatedAnnotation] != "true"
+	})
+	Expect(i).ToNot(Equal(-1), "No current SSP-managed base template found")
+
+	arch, err := commonTemplates.GetTemplateArch(&templates[i])
+	Expect(err).ToNot(HaveOccurred())
+	return arch
 }
 
 var _ = Describe("Common templates", func() {
@@ -240,16 +260,6 @@ var _ = Describe("Common templates", func() {
 		BeforeEach(func() {
 			ssp := getSsp()
 
-			// Without an explicit cluster spec, GetSSPArchs uses the test runner's
-			// architecture. Use the target node's architecture so SSP keeps the template.
-			templateArch := nodeArchitecture
-			if ssp.Spec.Cluster != nil {
-				archs, err := architecture.GetSSPArchs(&ssp.Spec)
-				Expect(err).ToNot(HaveOccurred())
-				Expect(archs).ToNot(BeEmpty())
-				templateArch = string(archs[0])
-			}
-
 			oldTemplate = &templatev1.Template{
 				ObjectMeta: metav1.ObjectMeta{
 					GenerateName: "test-old-template-",
@@ -257,7 +267,7 @@ var _ = Describe("Common templates", func() {
 					Labels: map[string]string{
 						commonTemplates.TemplateVersionLabel:      versionLabelValue,
 						commonTemplates.TemplateTypeLabel:         commonTemplates.TemplateTypeLabelBaseValue,
-						commonTemplates.TemplateArchitectureLabel: templateArch,
+						commonTemplates.TemplateArchitectureLabel: string(deployedTemplateArch()),
 						testOsLabel:       "true",
 						testFlavorLabel:   "true",
 						testWorkflowLabel: "true",
@@ -267,10 +277,9 @@ var _ = Describe("Common templates", func() {
 			Expect(libhandler.SetOwnerAnnotations(ssp, oldTemplate)).To(Succeed())
 
 			Expect(apiClient.Create(ctx, oldTemplate)).To(Succeed(), "creation of dummy old template failed")
-		})
-
-		AfterEach(func() {
-			Expect(apiClient.Delete(ctx, oldTemplate)).To(Or(Succeed(), MatchError(errors.IsNotFound, "errors.IsNotFound")), "deletion of dummy old template failed")
+			DeferCleanup(func() {
+				expectSuccessOrNotFound(apiClient.Delete(ctx, oldTemplate))
+			})
 		})
 
 		It("[test_id:5620]should remove labels from old templates", func() {
