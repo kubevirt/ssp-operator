@@ -240,10 +240,15 @@ var _ = Describe("Common templates", func() {
 		BeforeEach(func() {
 			ssp := getSsp()
 
-			// The old template has to have the default architecture, otherwise it will be deleted.
-			archs, err := architecture.GetSSPArchs(&ssp.Spec)
-			Expect(err).ToNot(HaveOccurred())
-			Expect(archs).ToNot(BeEmpty())
+			// Without an explicit cluster spec, GetSSPArchs uses the test runner's
+			// architecture. Use the target node's architecture so SSP keeps the template.
+			templateArch := nodeArchitecture
+			if ssp.Spec.Cluster != nil {
+				archs, err := architecture.GetSSPArchs(&ssp.Spec)
+				Expect(err).ToNot(HaveOccurred())
+				Expect(archs).ToNot(BeEmpty())
+				templateArch = string(archs[0])
+			}
 
 			oldTemplate = &templatev1.Template{
 				ObjectMeta: metav1.ObjectMeta{
@@ -252,7 +257,7 @@ var _ = Describe("Common templates", func() {
 					Labels: map[string]string{
 						commonTemplates.TemplateVersionLabel:      versionLabelValue,
 						commonTemplates.TemplateTypeLabel:         commonTemplates.TemplateTypeLabelBaseValue,
-						commonTemplates.TemplateArchitectureLabel: string(archs[0]),
+						commonTemplates.TemplateArchitectureLabel: templateArch,
 						testOsLabel:       "true",
 						testFlavorLabel:   "true",
 						testWorkflowLabel: "true",
