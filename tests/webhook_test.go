@@ -17,6 +17,7 @@ import (
 	sspv1beta3 "kubevirt.io/ssp-operator/api/v1beta3"
 	"kubevirt.io/ssp-operator/internal/architecture"
 	"kubevirt.io/ssp-operator/tests/decorators"
+	"kubevirt.io/ssp-operator/tests/env"
 )
 
 // Placement API tests variables
@@ -102,6 +103,59 @@ var _ = Describe("Validation webhook", func() {
 				foundSsp.Namespace,
 				foundSsp.Name,
 			)))
+		})
+
+		Context("with second namespace", func() {
+			var secondNamespace *corev1.Namespace
+
+			BeforeEach(func() {
+				secondNamespace = &corev1.Namespace{
+					ObjectMeta: metav1.ObjectMeta{
+						GenerateName: "ssp-operator-test-second-ns-",
+					},
+				}
+				Expect(apiClient.Create(ctx, secondNamespace)).ToNot(HaveOccurred())
+
+				// Wait for the namespace to become Active, otherwise the
+				// SSP CR creation can be rejected for namespace lifecycle
+				// reasons, instead of by the webhook validation.
+				Eventually(func(g Gomega) {
+					foundNamespace := &corev1.Namespace{}
+					g.Expect(apiClient.Get(ctx, client.ObjectKey{Name: secondNamespace.Name}, foundNamespace)).To(Succeed())
+					g.Expect(foundNamespace.Status.Phase).To(Equal(corev1.NamespaceActive))
+				}, env.ShortTimeout(), time.Second).Should(Succeed())
+			})
+
+			AfterEach(func() {
+				expectSuccessOrNotFound(apiClient.Delete(ctx, secondNamespace))
+				waitForDeletion(client.ObjectKey{Name: secondNamespace.Name}, &corev1.Namespace{})
+			})
+
+			It("[test_id:TODO] [v1beta2] should fail to create SSP CR in a different namespace", func() {
+				foundSsp := getSspV1Beta2()
+				ssp2 := foundSsp.DeepCopy()
+				ssp2.ObjectMeta = metav1.ObjectMeta{
+					Name:      "test-ssp-second-ns",
+					Namespace: secondNamespace.Name,
+				}
+
+				err := apiClient.Create(ctx, ssp2, client.DryRunAll)
+				Expect(err).To(MatchError(ContainSubstring(
+					"creation failed, an SSP CR can only be created in the operator's namespace")))
+			})
+
+			It("[test_id:TODO] [v1beta3] should fail to create SSP CR in a different namespace", func() {
+				foundSsp := getSsp()
+				ssp2 := foundSsp.DeepCopy()
+				ssp2.ObjectMeta = metav1.ObjectMeta{
+					Name:      "test-ssp-second-ns",
+					Namespace: secondNamespace.Name,
+				}
+
+				err := apiClient.Create(ctx, ssp2, client.DryRunAll)
+				Expect(err).To(MatchError(ContainSubstring(
+					"creation failed, an SSP CR can only be created in the operator's namespace")))
+			})
 		})
 
 		Context("removed existing SSP CR", func() {

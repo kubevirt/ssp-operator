@@ -49,17 +49,10 @@ oc apply -n $NAMESPACE -f "https://github.com/kubevirt/ssp-operator/releases/dow
 oc wait --for=condition=Available --timeout=600s -n ${NAMESPACE} deployments/ssp-operator
 
 SSP_NAME="ssp-test"
-SSP_NAMESPACE="ssp-operator-functests"
+# The SSP CR has to be created in the namespace where the operator is deployed,
+# its creation in any other namespace is rejected by the webhook.
+SSP_NAMESPACE=${NAMESPACE}
 SSP_TEMPLATES_NAMESPACE="ssp-operator-functests-templates"
-
-oc apply -f - <<EOF
-apiVersion: v1
-kind: Namespace
-metadata:
-  name: ${SSP_NAMESPACE}
-  labels:
-    openshift.io/cluster-monitoring: "true"
-EOF
 
 oc apply -f - <<EOF
 apiVersion: v1

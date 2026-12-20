@@ -25,7 +25,9 @@ var _ = Describe("Webhook controller", func() {
 			ObjectMeta: metav1.ObjectMeta{
 				GenerateName: "ssp.kubevirt.io-test-webhook-",
 				Labels: map[string]string{
-					controllers.OlmNameLabel: controllers.OlmNameLabelValue,
+					// OLM sets the label value to the versioned webhook description
+					// generateName from the CSV, for example "validation.v1beta3.ssp.kubevirt.io".
+					controllers.OlmNameLabel: "validation." + ssp.GroupVersion.Version + ".ssp.kubevirt.io",
 				},
 			},
 			Webhooks: []admissionv1.ValidatingWebhook{{

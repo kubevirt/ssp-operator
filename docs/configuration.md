@@ -28,6 +28,10 @@ spec:
     replicas: 2
 ```
 
+The SSP CR can only be created in the namespace where the SSP operator
+is deployed; the validating webhook rejects its creation in any other
+namespace.
+
 ## Annotations
 
 ### Pause Operator

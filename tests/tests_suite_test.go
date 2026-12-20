@@ -90,17 +90,9 @@ var _ TestSuiteStrategy = &newSspStrategy{}
 func (s *newSspStrategy) Init() {
 	validateDeploymentExists()
 
-	Eventually(func() error {
-		namespaceObj := &core.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: s.GetNamespace(),
-				Labels: map[string]string{
-					"openshift.io/cluster-monitoring": "true",
-				},
-			}}
-		return apiClient.Create(ctx, namespaceObj)
-	}, env.Timeout(), time.Second).ShouldNot(HaveOccurred())
-
+	// The SSP CR has to be created in the operator's namespace,
+	// its creation in any other namespace is rejected by the webhook.
+	// The operator's namespace already exists, only create the templates namespace.
 	Eventually(func() error {
 		namespaceObj := &core.Namespace{ObjectMeta: metav1.ObjectMeta{Name: s.GetTemplatesNamespace()}}
 		return apiClient.Create(ctx, namespaceObj)
@@ -151,12 +143,8 @@ func (s *newSspStrategy) Cleanup() {
 		}, &sspv1beta3.SSP{})
 	}
 
-	err1 := apiClient.Delete(ctx, &core.Namespace{ObjectMeta: metav1.ObjectMeta{Name: s.GetNamespace()}})
-	err2 := apiClient.Delete(ctx, &core.Namespace{ObjectMeta: metav1.ObjectMeta{Name: s.GetTemplatesNamespace()}})
-	expectSuccessOrNotFound(err1)
-	expectSuccessOrNotFound(err2)
-
-	waitForDeletion(client.ObjectKey{Name: s.GetNamespace()}, &core.Namespace{})
+	err := apiClient.Delete(ctx, &core.Namespace{ObjectMeta: metav1.ObjectMeta{Name: s.GetTemplatesNamespace()}})
+	expectSuccessOrNotFound(err)
 	waitForDeletion(client.ObjectKey{Name: s.GetTemplatesNamespace()}, &core.Namespace{})
 }
 
@@ -165,8 +153,8 @@ func (s *newSspStrategy) GetName() string {
 }
 
 func (s *newSspStrategy) GetNamespace() string {
-	const testNamespace = "ssp-operator-functests"
-	return testNamespace
+	// The SSP CR has to be created in the operator's namespace.
+	return sspDeploymentNamespace
 }
 
 func (s *newSspStrategy) GetTemplatesNamespace() string {

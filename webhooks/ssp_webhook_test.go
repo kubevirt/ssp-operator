@@ -42,6 +42,11 @@ import (
 
 var _ = Describe("SSP Validation", func() {
 
+	const (
+		operatorNamespace = "test-ns"
+		secondNamespace   = "test-ns2"
+	)
+
 	var (
 		apiClient       client.Client
 		createIntercept func(ctx context.Context, client client.WithWatch, obj client.Object, opts ...client.CreateOption) error
@@ -68,7 +73,7 @@ var _ = Describe("SSP Validation", func() {
 			err := apiClient.Create(ctx, &sspv1beta3.SSP{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-ssp",
-					Namespace: "test-ns",
+					Namespace: operatorNamespace,
 				},
 				Spec: sspv1beta3.SSPSpec{},
 			})
@@ -79,12 +84,12 @@ var _ = Describe("SSP Validation", func() {
 			ssp := &sspv1beta2.SSP{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-ssp2",
-					Namespace: "test-ns2",
+					Namespace: operatorNamespace,
 				},
 				Spec: sspv1beta2.SSPSpec{},
 			}
 
-			_, err := newSspValidatorV1beta2(apiClient).ValidateCreate(ctx, ssp)
+			_, err := newSspValidatorV1beta2(apiClient, apiClient, operatorNamespace).ValidateCreate(ctx, ssp)
 			Expect(err).To(MatchError(ContainSubstring("creation failed, an SSP CR already exists in namespace test-ns: test-ssp")))
 		})
 
@@ -92,13 +97,56 @@ var _ = Describe("SSP Validation", func() {
 			ssp := &sspv1beta3.SSP{
 				ObjectMeta: metav1.ObjectMeta{
 					Name:      "test-ssp2",
-					Namespace: "test-ns2",
+					Namespace: operatorNamespace,
 				},
 				Spec: sspv1beta3.SSPSpec{},
 			}
 
-			_, err := newSspValidator(apiClient).ValidateCreate(ctx, ssp)
+			_, err := newSspValidator(apiClient, apiClient, operatorNamespace).ValidateCreate(ctx, ssp)
 			Expect(err).To(MatchError(ContainSubstring("creation failed, an SSP CR already exists in namespace test-ns: test-ssp")))
+		})
+	})
+
+	Context("creating SSP CR in a different namespace", func() {
+		It("should reject v1beta2.SSP created outside of the operator's namespace", func() {
+			ssp := &sspv1beta2.SSP{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "test-ssp",
+					Namespace: secondNamespace,
+				},
+				Spec: sspv1beta2.SSPSpec{},
+			}
+
+			_, err := newSspValidatorV1beta2(apiClient, apiClient, operatorNamespace).ValidateCreate(ctx, ssp)
+			Expect(err).To(MatchError(ContainSubstring(
+				"creation failed, an SSP CR can only be created in the operator's namespace \"test-ns\"")))
+		})
+
+		It("should reject v1beta3.SSP created outside of the operator's namespace", func() {
+			ssp := &sspv1beta3.SSP{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "test-ssp",
+					Namespace: secondNamespace,
+				},
+				Spec: sspv1beta3.SSPSpec{},
+			}
+
+			_, err := newSspValidator(apiClient, apiClient, operatorNamespace).ValidateCreate(ctx, ssp)
+			Expect(err).To(MatchError(ContainSubstring(
+				"creation failed, an SSP CR can only be created in the operator's namespace \"test-ns\"")))
+		})
+
+		It("should allow creating v1beta3.SSP in the operator's namespace", func() {
+			ssp := &sspv1beta3.SSP{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:      "test-ssp",
+					Namespace: operatorNamespace,
+				},
+				Spec: sspv1beta3.SSPSpec{},
+			}
+
+			_, err := newSspValidator(apiClient, apiClient, operatorNamespace).ValidateCreate(ctx, ssp)
+			Expect(err).ToNot(HaveOccurred())
 		})
 	})
 
@@ -106,7 +154,7 @@ var _ = Describe("SSP Validation", func() {
 		var validator admission.Validator[*sspv1beta2.SSP]
 
 		BeforeEach(func() {
-			validator = newSspValidatorV1beta2(apiClient)
+			validator = newSspValidatorV1beta2(apiClient, apiClient, operatorNamespace)
 		})
 
 		Context("DataImportCronTemplates", func() {
@@ -253,7 +301,7 @@ var _ = Describe("SSP Validation", func() {
 		var validator admission.Validator[*sspv1beta3.SSP]
 
 		BeforeEach(func() {
-			validator = newSspValidator(apiClient)
+			validator = newSspValidator(apiClient, apiClient, operatorNamespace)
 		})
 
 		Context("DataImportCronTemplates", func() {

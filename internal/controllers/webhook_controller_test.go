@@ -32,7 +32,9 @@ var _ = Describe("Webhook controller", func() {
 			ObjectMeta: metav1.ObjectMeta{
 				Name: "test-webhook",
 				Labels: map[string]string{
-					OlmNameLabel: OlmNameLabelValue,
+					// OLM sets the label value to the versioned webhook description
+					// generateName from the CSV, for example "validation.v1beta3.ssp.kubevirt.io".
+					OlmNameLabel: "validation." + ssp.GroupVersion.Version + ".ssp.kubevirt.io",
 				},
 			},
 			Webhooks: []admissionv1.ValidatingWebhook{{
@@ -76,6 +78,20 @@ var _ = Describe("Webhook controller", func() {
 		}
 	})
 
+	It("should remove namespaceSelector from existing webhook configurations on startup", func() {
+		Expect(fakeClient.Create(context.Background(), webhookConfig)).To(Succeed())
+
+		Expect(testController.removeNamespaceSelectors(context.Background(), fakeClient)).To(Succeed())
+
+		updatedConfig := &admissionv1.ValidatingWebhookConfiguration{}
+		Expect(fakeClient.Get(context.Background(), client.ObjectKeyFromObject(webhookConfig), updatedConfig)).To(Succeed())
+
+		Expect(updatedConfig.Webhooks).ToNot(BeEmpty())
+		for _, webhook := range updatedConfig.Webhooks {
+			Expect(webhook.NamespaceSelector).To(BeNil())
+		}
+	})
+
 	It("should remove namespaceSelector from webhook", func() {
 		Expect(fakeClient.Create(context.Background(), webhookConfig)).To(Succeed())
 
@@ -93,6 +109,20 @@ var _ = Describe("Webhook controller", func() {
 
 	It("should not remove namespaceSelector from non SSP webhook", func() {
 		webhookConfig.Webhooks[0].Rules[0].APIGroups = []string{"non-ssp-api-group"}
+
+		Expect(fakeClient.Create(context.Background(), webhookConfig)).To(Succeed())
+
+		_, err := testController.Reconcile(context.Background(), testRequest)
+		Expect(err).ToNot(HaveOccurred())
+
+		updatedConfig := &admissionv1.ValidatingWebhookConfiguration{}
+		Expect(fakeClient.Get(context.Background(), client.ObjectKeyFromObject(webhookConfig), updatedConfig)).To(Succeed())
+
+		Expect(updatedConfig).To(Equal(webhookConfig))
+	})
+
+	It("should not remove namespaceSelector from webhook with non-matching OLM label value", func() {
+		webhookConfig.Labels[OlmNameLabel] = "mutating.v1beta3.ssp.kubevirt.io"
 
 		Expect(fakeClient.Create(context.Background(), webhookConfig)).To(Succeed())
 

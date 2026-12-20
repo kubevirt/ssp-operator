@@ -33,6 +33,7 @@ import (
 	sspv1beta2 "kubevirt.io/ssp-operator/api/v1beta2"
 	sspv1beta3 "kubevirt.io/ssp-operator/api/v1beta3"
 	"kubevirt.io/ssp-operator/internal/architecture"
+	"kubevirt.io/ssp-operator/internal/env"
 	"kubevirt.io/ssp-operator/webhooks/convert"
 )
 
@@ -42,15 +43,23 @@ import (
 var ssplog = logf.Log.WithName("ssp-resource")
 
 func Setup(mgr ctrl.Manager) error {
-	err := ctrl.NewWebhookManagedBy(mgr, &sspv1beta2.SSP{}).
-		WithValidator(newSspValidatorV1beta2(mgr.GetClient())).
+	operatorNamespace, err := env.GetOperatorNamespace()
+	if err != nil {
+		return fmt.Errorf("failed to get operator's namespace for SSP validation webhook: %w", err)
+	}
+	if operatorNamespace == "" {
+		return fmt.Errorf("operator's namespace for SSP validation webhook is empty")
+	}
+
+	err = ctrl.NewWebhookManagedBy(mgr, &sspv1beta2.SSP{}).
+		WithValidator(newSspValidatorV1beta2(mgr.GetClient(), mgr.GetAPIReader(), operatorNamespace)).
 		Complete()
 	if err != nil {
 		return fmt.Errorf("failed to create webhook for v1beta2.SSP")
 	}
 
 	err = ctrl.NewWebhookManagedBy(mgr, &sspv1beta3.SSP{}).
-		WithValidator(newSspValidator(mgr.GetClient())).
+		WithValidator(newSspValidator(mgr.GetClient(), mgr.GetAPIReader(), operatorNamespace)).
 		Complete()
 	if err != nil {
 		return fmt.Errorf("failed to create webhook for v1beta3.SSP")
@@ -60,17 +69,28 @@ func Setup(mgr ctrl.Manager) error {
 }
 
 type sspValidator struct {
-	apiClient client.Client
+	apiClient         client.Client
+	apiReader         client.Reader
+	operatorNamespace string
 }
 
 var _ admission.Validator[*sspv1beta3.SSP] = &sspValidator{}
 
 func (s *sspValidator) ValidateCreate(ctx context.Context, obj *sspv1beta3.SSP) (admission.Warnings, error) {
+	ssplog.Info("validate create", "name", obj.Name)
+
+	if obj.Namespace != s.operatorNamespace {
+		return nil, fmt.Errorf("creation failed, an SSP CR can only be created in the operator's namespace %q", s.operatorNamespace)
+	}
+
 	var ssps sspv1beta3.SSPList
 
-	// Check if no other SSP resources are present in the cluster
-	ssplog.Info("validate create", "name", obj.Name)
-	err := s.apiClient.List(ctx, &ssps, &client.ListOptions{})
+	// Check if no other SSP resources are present in the cluster.
+	// Read the list live from the API server, not from the cache, so that an
+	// SSP CR created moments ago is visible to this check.
+	// Concurrent creates can still both observe an empty list, but the window
+	// is limited to truly simultaneous requests.
+	err := s.apiReader.List(ctx, &ssps, &client.ListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("could not list SSPs for validation, please try again: %v", err)
 	}
@@ -202,12 +222,12 @@ func validateDataImportCronTemplates(ssp *sspv1beta3.SSP) error {
 	return nil
 }
 
-func newSspValidator(clt client.Client) *sspValidator {
-	return &sspValidator{apiClient: clt}
+func newSspValidator(clt client.Client, reader client.Reader, operatorNamespace string) *sspValidator {
+	return &sspValidator{apiClient: clt, apiReader: reader, operatorNamespace: operatorNamespace}
 }
 
-func newSspValidatorV1beta2(clt client.Client) *sspValidatorV1beta2 {
-	return &sspValidatorV1beta2{newSspValidator(clt)}
+func newSspValidatorV1beta2(clt client.Client, reader client.Reader, operatorNamespace string) *sspValidatorV1beta2 {
+	return &sspValidatorV1beta2{newSspValidator(clt, reader, operatorNamespace)}
 }
 
 type sspValidatorV1beta2 struct {
