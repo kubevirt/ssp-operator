@@ -59,7 +59,7 @@ var _ = Describe("Common templates", func() {
 			Entry("[test_id:5086]common-template in custom NS", decorators.Conformance, &testTemplate),
 		)
 
-		It("[test_id:5352]creates only one default variant per OS", decorators.Conformance, func() {
+		It("[test_id:5352]creates only one default variant per OS and architecture", decorators.Conformance, func() {
 			liveTemplates := &templatev1.TemplateList{}
 			err := apiClient.List(ctx, liveTemplates,
 				client.InNamespace(strategy.GetTemplatesNamespace()),
@@ -69,25 +69,34 @@ var _ = Describe("Common templates", func() {
 			)
 			Expect(err).ToNot(HaveOccurred())
 
-			osDefaultCounts := make(map[string]int)
+			type osArchKey struct {
+				os   string
+				arch architecture.Arch
+			}
+			osDefaultCounts := make(map[osArchKey]int)
 			for _, liveTemplate := range liveTemplates.Items {
 				_, isDefaultOSVariant := liveTemplate.Labels["template.kubevirt.io/default-os-variant"]
+				templateArch, err := commonTemplates.GetTemplateArch(&liveTemplate)
+				Expect(err).ToNot(HaveOccurred(), "template %s", liveTemplate.Name)
 
 				for labelKey := range liveTemplate.Labels {
 					if strings.HasPrefix(labelKey, commonTemplates.TemplateOsLabelPrefix) {
+						key := osArchKey{os: labelKey, arch: templateArch}
 						if isDefaultOSVariant {
-							osDefaultCounts[labelKey]++
+							osDefaultCounts[key]++
 							continue
 						}
-						if _, knownOSVariant := osDefaultCounts[labelKey]; !knownOSVariant {
-							osDefaultCounts[labelKey] = 0
+						if _, knownOSVariant := osDefaultCounts[key]; !knownOSVariant {
+							osDefaultCounts[key] = 0
 						}
 					}
 				}
 			}
 
-			for os, defaultCount := range osDefaultCounts {
-				Expect(defaultCount).To(BeNumerically("==", 1), fmt.Sprintf("osDefaultCount for %s is not 1", os))
+			for key, defaultCount := range osDefaultCounts {
+				Expect(defaultCount).To(BeNumerically("==", 1),
+					fmt.Sprintf("osDefaultCount for %s/%s is not 1", key.os, key.arch),
+				)
 			}
 		})
 
@@ -104,6 +113,8 @@ var _ = Describe("Common templates", func() {
 			for _, template := range liveTemplates.Items {
 				Expect(template.ObjectMeta).NotTo(BeNil())
 				Expect(template.ObjectMeta.Labels).NotTo(BeNil())
+				templateArch, err := commonTemplates.GetTemplateArch(&template)
+				Expect(err).ToNot(HaveOccurred(), "template %s", template.Name)
 
 				var (
 					oss       []string
@@ -134,12 +145,17 @@ var _ = Describe("Common templates", func() {
 								_, osMatch := liveTemplate.Labels[os]
 								_, workloadMatch := liveTemplate.Labels[workload]
 								_, flavorMatch := liveTemplate.Labels[flavor]
-								if osMatch && workloadMatch && flavorMatch {
+								if !osMatch || !workloadMatch || !flavorMatch {
+									continue
+								}
+								liveTemplateArch, err := commonTemplates.GetTemplateArch(&liveTemplate)
+								Expect(err).ToNot(HaveOccurred(), "template %s", liveTemplate.Name)
+								if liveTemplateArch == templateArch {
 									matchingLiveTemplates++
 								}
 							}
 							Expect(matchingLiveTemplates).To(BeNumerically("==", 1),
-								fmt.Sprintf("More than 1 matching live template for (%s, %s, %s)", os, workload, flavor),
+								fmt.Sprintf("Expected exactly one matching live template for (%s, %s, %s, %s)", os, workload, flavor, templateArch),
 							)
 						}
 					}
