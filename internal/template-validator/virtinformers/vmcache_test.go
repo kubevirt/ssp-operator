@@ -62,6 +62,20 @@ var _ = Describe("VM Cache", func() {
 			Expect(exists).To(BeFalse(), "Expected vm to not exist")
 		})
 
+		It("should not add value on replace, if fails filter", func() {
+			filterFunc = func(obj metav1.Object) bool {
+				return obj.GetName() != "filtered-vm"
+			}
+
+			vm := newObject("test-vm", "test-template")
+			filteredVm := newObject("filtered-vm", "test-template")
+			Expect(vmCache.Replace([]interface{}{vm, filteredVm}, "1")).To(Succeed())
+
+			Expect(vmCache.ListKeys()).To(ConsistOf(vmCacheKey(vm)))
+			templateKeys := labels.GetTemplateKeys(vm)
+			Expect(vmCache.GetVmsForTemplate(templateKeys.Get().String())).To(ConsistOf(vmCacheKey(vm)))
+		})
+
 		It("should update existing value", func() {
 			vm := newObject("test-vm", "test-template")
 			Expect(vmCache.Add(vm)).To(Succeed())
