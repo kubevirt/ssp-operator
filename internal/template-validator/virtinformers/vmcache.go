@@ -242,6 +242,10 @@ func (v *vmCache) Replace(list []interface{}, resourceVersion string) error {
 			return err
 		}
 
+		if !v.filter(metaObj) {
+			continue
+		}
+
 		key := vmCacheKey(metaObj)
 		val := newVmCacheValue(metaObj)
 
