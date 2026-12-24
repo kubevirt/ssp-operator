@@ -4,6 +4,7 @@ import (
 	"context"
 	goruntime "runtime"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -15,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/conversion"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/scheme"
+	"k8s.io/client-go/tools/cache"
 	"sigs.k8s.io/controller-runtime/pkg/cache/informertest"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
@@ -159,6 +161,20 @@ var _ = Describe("CRD watch", func() {
 		Eventually(handlerCalled, 50*time.Millisecond).Should(BeClosed())
 	})
 })
+
+// A plain test, because this package has no Ginkgo suite to run the specs above.
+func TestOnCrdDeleteTombstone(t *testing.T) {
+	const name = "required-crd"
+	crdWatch := New(nil, name)
+	crdWatch.crdAdded(name)
+	crdWatch.initialized = true
+
+	crdWatch.onCrdDelete(cache.DeletedFinalStateUnknown{Key: name, Obj: crdPartialMetadata(name)})
+
+	if crdWatch.CrdExists(name) {
+		t.Errorf("CRD %s should not exist after its deletion", name)
+	}
+}
 
 func addConversionFunctions(s *runtime.Scheme) error {
 	err := s.AddConversionFunc((*extv1.CustomResourceDefinition)(nil), (*metav1.PartialObjectMetadata)(nil), func(a, b interface{}, scope conversion.Scope) error {

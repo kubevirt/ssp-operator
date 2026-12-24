@@ -7,6 +7,7 @@ import (
 
 	extv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/client-go/tools/cache"
 	ctrlcache "sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -109,11 +110,7 @@ func (c *CrdWatch) Start(ctx context.Context) error {
 			defer c.lock.Unlock()
 			c.crdAdded(obj.(*metav1.PartialObjectMetadata).GetName())
 		},
-		DeleteFunc: func(obj interface{}) {
-			c.lock.Lock()
-			defer c.lock.Unlock()
-			c.crdDeleted(obj.(*metav1.PartialObjectMetadata).GetName())
-		},
+		DeleteFunc: c.onCrdDelete,
 	})
 	if err != nil {
 		return fmt.Errorf("failed to add event handler to informer: %w", err)
@@ -126,6 +123,20 @@ func (c *CrdWatch) Start(ctx context.Context) error {
 	// This function has to block, because that is what manager.Runnable expects.
 	<-ctx.Done()
 	return nil
+}
+
+// onCrdDelete also handles the cache.DeletedFinalStateUnknown that the informer passes after a missed delete event.
+func (c *CrdWatch) onCrdDelete(obj interface{}) {
+	// CRDs are cluster scoped, so the key is the name.
+	name, err := cache.DeletionHandlingMetaNamespaceKeyFunc(obj)
+	if err != nil {
+		utilruntime.HandleError(fmt.Errorf("failed to get name of deleted CRD: %w", err))
+		return
+	}
+
+	c.lock.Lock()
+	defer c.lock.Unlock()
+	c.crdDeleted(name)
 }
 
 func (c *CrdWatch) sync(ctx context.Context, reader client.Reader) error {
