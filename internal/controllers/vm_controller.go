@@ -142,7 +142,10 @@ func (v *vmController) setVmVolumesMetrics(ctx context.Context, vm *kubevirtv1.V
 			return err
 		}
 
-		metrics.SetVmWithVolume(vm, pvc, pv)
+		if metrics.SetVmWithVolume(vm, pvc, pv) {
+			// The metric has one value for the whole VM, so the next volumes must not overwrite it.
+			return nil
+		}
 		metricWasSet = true
 	}
 
