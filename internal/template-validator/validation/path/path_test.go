@@ -4,6 +4,8 @@ import (
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/utils/ptr"
 	kubevirtv1 "kubevirt.io/api/core/v1"
 
 	test_utils "kubevirt.io/ssp-operator/internal/template-validator/validation/test-utils"
@@ -115,6 +117,49 @@ var _ = Describe("Path", func() {
 			Expect(err).ToNot(HaveOccurred())
 			Expect(vals).To(HaveLen(1))
 			Expect(vals[0]).To(BeNumerically(">", 2147483647), "value is lower than 2Gi")
+		})
+
+		DescribeTable("Should provide integer result for quantity with a fraction", func(memory string, expected int64) {
+			vmCirros.Spec.Template.Spec.Domain.Memory.Guest = ptr.To(resource.MustParse(memory))
+
+			p, err := New("jsonpath::.spec.domain.memory.guest")
+			Expect(err).ToNot(HaveOccurred())
+
+			results, err := p.Find(vmCirros)
+			Expect(err).ToNot(HaveOccurred())
+
+			vals, err := results.AsInt64()
+			Expect(err).ToNot(HaveOccurred())
+			Expect(vals).To(ConsistOf(expected))
+		},
+			Entry("fraction of a byte, rounded up", "1.1Gi", int64(1181116007)),
+			Entry("whole number of bytes", "1.5Gi", int64(1610612736)),
+		)
+
+		It("Should provide no integer results when quantity is not set", func() {
+			vmCirros.Spec.Template.Spec.Domain.Memory = &kubevirtv1.Memory{Hugepages: &kubevirtv1.Hugepages{PageSize: "2Mi"}}
+
+			p, err := New("jsonpath::.spec.domain.memory.guest")
+			Expect(err).ToNot(HaveOccurred())
+
+			results, err := p.Find(vmCirros)
+			Expect(err).ToNot(HaveOccurred())
+
+			vals, err := results.AsInt64()
+			Expect(err).ToNot(HaveOccurred())
+			Expect(vals).To(BeEmpty())
+		})
+
+		It("Should return error when integer is read as string", func() {
+			p, err := New("jsonpath::.spec.domain.cpu.cores")
+			Expect(err).ToNot(HaveOccurred())
+
+			vmCirros.Spec.Template.Spec.Domain.CPU = &kubevirtv1.CPU{Cores: 2}
+			results, err := p.Find(vmCirros)
+			Expect(err).ToNot(HaveOccurred())
+
+			_, err = results.AsString()
+			Expect(err).To(MatchError(ContainSubstring("not string")))
 		})
 
 		It("Should provide some string results", func() {

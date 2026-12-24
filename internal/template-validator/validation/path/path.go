@@ -136,19 +136,15 @@ func (r *Results) AsString() ([]string, error) {
 	for i := range *r {
 		res := (*r)[i]
 		for j := range res {
-			obj := res[j].Interface()
-			strObj, ok := obj.(string)
-			if ok {
-				ret = append(ret, strObj)
+			if isNilPointer(res[j]) {
 				continue
 			}
-			strObj = res[j].String()
-			if strObj != "<invalid Value>" {
-				ret = append(ret, strObj)
-				continue
+			val := reflect.Indirect(res[j])
+			// Kind() also matches named string types, e.g. DiskBus.
+			if val.Kind() != reflect.String {
+				return nil, fmt.Errorf("mismatching type: %v, not string", res[j].Type())
 			}
-
-			return nil, fmt.Errorf("mismatching type: %v, not string", res[j].Type().Name())
+			ret = append(ret, val.String())
 		}
 	}
 	return ret, nil
@@ -159,27 +155,26 @@ func (r *Results) AsInt64() ([]int64, error) {
 	for i := range *r {
 		res := (*r)[i]
 		for j := range res {
-			obj := res[j].Interface()
+			if isNilPointer(res[j]) {
+				continue
+			}
+			obj := reflect.Indirect(res[j]).Interface()
 			if intObj, ok := toInt64(obj); ok {
 				ret = append(ret, intObj)
 				continue
 			}
 			if quantityObj, ok := obj.(resource.Quantity); ok {
-				v, ok := quantityObj.AsInt64()
-				if ok {
-					ret = append(ret, v)
-					continue
-				}
-			}
-			if quantityObj, ok := obj.(*resource.Quantity); ok {
-				v, ok := quantityObj.AsInt64()
-				if ok {
-					ret = append(ret, v)
-					continue
-				}
+				// Value() rounds up, AsInt64() fails if the quantity is not a whole number, e.g. 1.1Gi.
+				ret = append(ret, quantityObj.Value())
+				continue
 			}
 			return nil, fmt.Errorf("mismatching type: %v, not int or resource.Quantity", res[j].Type())
 		}
 	}
 	return ret, nil
+}
+
+// isNilPointer returns true for an optional field that is not set.
+func isNilPointer(val reflect.Value) bool {
+	return val.Kind() == reflect.Pointer && val.IsNil()
 }
