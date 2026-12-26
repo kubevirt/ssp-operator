@@ -57,7 +57,7 @@ func deployedTemplateArch() architecture.Arch {
 	Expect(i).ToNot(Equal(-1), "No current SSP-managed base template found")
 
 	arch, err := commonTemplates.GetTemplateArch(&templates[i])
-	Expect(err).ToNot(HaveOccurred())
+	Expect(err).ToNot(HaveOccurred(), "template %s/%s", templates[i].Namespace, templates[i].Name)
 	return arch
 }
 
