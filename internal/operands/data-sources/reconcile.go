@@ -212,7 +212,9 @@ func (d *dataSources) getDataSourcesAndCrons(request *common.Request) (dataSourc
 	cronTemplates := request.Instance.Spec.CommonTemplates.DataImportCronTemplates
 	cronByDataSource := make(map[client.ObjectKey]*ssp.DataImportCronTemplate, len(cronTemplates))
 	for i := range cronTemplates {
-		cron := &cronTemplates[i]
+		// Deep copy, so that the SSP CR spec is not modified when the namespace
+		// is set, or when labels and annotations are added to the derived DataImportCrons.
+		cron := cronTemplates[i].DeepCopy()
 		if cron.Namespace == "" {
 			cron.Namespace = internal.GoldenImagesNamespace
 		}

@@ -127,6 +127,21 @@ var _ = Describe("Data-Sources operand", func() {
 			request.Instance.Spec.CommonTemplates.DataImportCronTemplates = []ssp.DataImportCronTemplate{cronTemplate}
 		})
 
+		It("should not modify the SSP CR spec DataImportCron templates", func() {
+			// Labels and annotations must be set, so that the test detects
+			// modification of the maps through the derived DataImportCrons.
+			cronTemplate.Labels = map[string]string{"test": "label"}
+			cronTemplate.Annotations = map[string]string{"test": "annotation"}
+			request.Instance.Spec.CommonTemplates.DataImportCronTemplates = []ssp.DataImportCronTemplate{cronTemplate}
+
+			expectedSpec := request.Instance.Spec.DeepCopy()
+
+			_, err := operand.Reconcile(&request)
+			Expect(err).ToNot(HaveOccurred())
+
+			Expect(request.Instance.Spec).To(Equal(*expectedSpec))
+		})
+
 		Context("without existing PVC", func() {
 			It("should create DataImportCron in golden images namespace", func() {
 				_, err := operand.Reconcile(&request)
