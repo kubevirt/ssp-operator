@@ -452,10 +452,11 @@ func defaultUpdateFunc(newObj, foundObj client.Object) {
 
 	case *core.Service:
 		foundService := foundObj.(*core.Service)
-		// ClusterIP, ClusterIPs and IPFamilies are assigned by the cluster and cannot be changed
+		// ClusterIP, ClusterIPs, IPFamilies and IPFamilyPolicy are assigned by the cluster and cannot be changed
 		newTyped.Spec.ClusterIP = foundService.Spec.ClusterIP
 		newTyped.Spec.ClusterIPs = foundService.Spec.ClusterIPs
 		newTyped.Spec.IPFamilies = foundService.Spec.IPFamilies
+		newTyped.Spec.IPFamilyPolicy = foundService.Spec.IPFamilyPolicy
 		foundService.Spec = newTyped.Spec
 
 	case *core.ServiceAccount:

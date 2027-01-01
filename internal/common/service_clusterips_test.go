@@ -14,6 +14,10 @@ func Test_defaultUpdateFunc_preservesServiceClusterIPs(t *testing.T) {
 		ClusterIP:  "10.0.0.1",
 		ClusterIPs: []string{"10.0.0.1", "fd00::1"},
 		IPFamilies: []v1.IPFamily{v1.IPv4Protocol, v1.IPv6Protocol},
+		IPFamilyPolicy: func() *v1.IPFamilyPolicy {
+			p := v1.IPFamilyPolicyPreferDualStack
+			return &p
+		}(),
 	}}
 
 	defaultUpdateFunc(expected, found)
@@ -26,5 +30,8 @@ func Test_defaultUpdateFunc_preservesServiceClusterIPs(t *testing.T) {
 	}
 	if !reflect.DeepEqual(found.Spec.IPFamilies, []v1.IPFamily{v1.IPv4Protocol, v1.IPv6Protocol}) {
 		t.Fatalf("IPFamilies not preserved, got %v", found.Spec.IPFamilies)
+	}
+	if found.Spec.IPFamilyPolicy == nil || *found.Spec.IPFamilyPolicy != v1.IPFamilyPolicyPreferDualStack {
+		t.Fatalf("IPFamilyPolicy not preserved, got %v", found.Spec.IPFamilyPolicy)
 	}
 }
