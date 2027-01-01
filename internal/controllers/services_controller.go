@@ -176,8 +176,14 @@ func (s *serviceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (re
 		}
 
 		clusterIP := foundService.Spec.ClusterIP
+		clusterIPs := foundService.Spec.ClusterIPs
+		ipFamilies := foundService.Spec.IPFamilies
+		ipFamilyPolicy := foundService.Spec.IPFamilyPolicy
 		foundService.Spec = service.Spec
 		foundService.Spec.ClusterIP = clusterIP
+		foundService.Spec.ClusterIPs = clusterIPs
+		foundService.Spec.IPFamilies = ipFamilies
+		foundService.Spec.IPFamilyPolicy = ipFamilyPolicy
 
 		common.UpdateLabels(service, &foundService)
 
